@@ -1,23 +1,32 @@
 # DTTCS — Drone Tracking and Trajectory Control System
 
-**Low-cost motion capture and trajectory control for indoor drone research.**
+**A browser GUI for low-cost indoor motion capture, trajectory generation, and closed-loop drone flight.**
 
-DTTCS uses four monochrome cameras to measure where a target moves in a room. You can record the path of a single bright marker, use a pair of LEDs to locate their midpoint, or track a Crazyflie fitted with an Active Marker Deck. The browser shows the camera views, the reconstructed 3D position, and the path the aircraft was asked to fly.
+DTTCS lets you design a 3D route, fly it with a Crazyflie, and see how closely the aircraft follows it. For example, you can use a tracked LED to mark the two ends of a circle’s diameter, choose three laps, and preview the flight from takeoff through return and landing. During the flight, the GUI overlays the planned route and the path measured by four cameras in the same 3D view.
 
-We built the system to study indoor flight with an external position reference. The Jetson triangulates marker observations and sends measurements over Crazyradio. The Crazyflie estimates its state and runs its flight controller onboard. The cameras can also be used on their own to record hand-guided motion.
+The Jetson generates a timed trajectory and uploads it over Crazyradio. During flight it triangulates the aircraft’s markers and sends position measurements back to the Crazyflie. The onboard estimator and flight controller use that feedback to follow the trajectory. The same camera setup can be used independently to record a single marker’s 3D path.
 
-## Experimental results
+## Plan, fly, and review in the GUI
 
-We recorded the same moving target with DTTCS and an OptiTrack reference system. For each recording we aligned the clocks and fitted a rigid transform between the coordinate frames. The table gives the 3D position error on matched, valid samples. The last column shows how often DTTCS returned a valid pose during the comparison interval.
+| Step | What you do in the browser |
+| --- | --- |
+| Set up the room | Check the four live views in **Cameras**. Collect overlapping checkerboard or AprilTag views in **Calibration**, apply the result, then set the room axes in **World Origin**. For a new flight installation, use the stationary Active Marker origin with three identified LEDs. |
+| Generate a trajectory | In **World Missions**, capture points in room coordinates. Hold at one point, visit waypoints in a chosen order, or define a straight out-and-back or a circle from two endpoints. For a clover or a 3D wave, choose a preset and set its scale. The preview includes the approach and return to the launch point. Routes can be saved and reopened with the same calibration. |
+| Fly the route | With the aircraft stationary, select Active Marker tracking and run **motor-free preparation**. DTTCS checks the live pose and radio link, uploads the trajectory, and reads it back. Press **Start** to request one flight. The mission sequence covers takeoff, trajectory execution, return, and landing. |
+| Compare plan and flight | The dashed line shows the plan and the solid white line shows the measured flight path. After landing you can inspect the trace and review the mission report, telemetry, and command events in `artifacts/flight/`. |
 
-| Motion | Duration | 3D position RMSE | Valid pose samples |
-| --- | ---: | ---: | ---: |
-| Autonomous flight, two circular laps | 50.0 s | 19.1 mm | 2,125 / 2,127 |
-| Autonomous flight, three circular laps | 50.0 s | 18.7 mm | 1,944 / 1,945 |
-| Free motion, run 1 | 62.0 s | 24.0 mm | 1,167 / 1,236 |
-| Free motion, run 2 | 70.1 s | 33.5 mm | 1,203 / 1,494 |
+For tracking alone, **Tracking** supports a single bright point, the midpoint of two LEDs, or the position and orientation of the Active Marker. Position recordings are saved under `recordings/`. Four-camera video and frame timestamps are saved under `camera_recordings/`.
 
-Across the two circular flights, 95% of matched samples were within 4.2 cm of the reference in each run. We also compared **distance flown** with the commanded route, including the approach and return. OptiTrack measured 7.23 m for a 6.71 m command and 9.62 m for an 8.92 m command, about 8 cm of extra travel per commanded metre. This measures total distance over the route. The table measures agreement between the two tracking systems at individual samples.
+## Circular flight results
+
+We used DTTCS to command two circular flights and independently recorded the aircraft with OptiTrack. We aligned the timestamps and coordinate frames for each recording. **Position RMSE** measures how far apart the DTTCS and OptiTrack position estimates were across matched samples. **Distance flown** compares the length of the commanded route with the distance OptiTrack measured over the approach, laps, and return.
+
+| Mission | DTTCS vs. OptiTrack position RMSE | Valid DTTCS samples in 50 s | Commanded distance | Distance flown |
+| --- | ---: | ---: | ---: | ---: |
+| Two circular laps | 19.1 mm | 2,125 / 2,127 | 6.71 m | 7.23 m (+7.8%) |
+| Three circular laps | 18.7 mm | 1,944 / 1,945 | 8.92 m | 9.62 m (+7.9%) |
+
+In each flight, 95% of matched position samples agreed within 4.2 cm. Over the full commanded route, the aircraft travelled about 8 cm farther per commanded metre.
 
 ## Hardware and software
 
@@ -48,12 +57,7 @@ DRONE_MOCAP_CONFIG=config/default.yaml .venv/bin/uvicorn \
 
 Open `http://<jetson-ip>:8080` on your lab network. The browser has camera, aircraft and host controls. Use a trusted network. For automatic startup, adapt the [systemd service](systemd/drone-mocap.service.example) to your checkout and service account.
 
-## From camera measurements to a flight
-
-1. **Calibrate.** Check the four previews. In **Calibration**, record overlapping views of the checkerboard or AprilTag grid and apply the result. In **World Origin**, establish the room axes. For a new flight installation, use the stationary Active Marker origin with three identified LEDs.
-2. **Track.** Select a bright point, a pair of LEDs, or the Active Marker in **Tracking**. Record positions to `recordings/`. Four-camera video recording saves images and timestamps under `camera_recordings/`.
-3. **Define a mission.** In **World Missions**, choose a timed hover, ordered waypoints, a two-point line or circle, or a preset clover or 3D wave. Capture coordinates in the calibrated room and preview the approach, route and return. You can create a route from scratch. Saved routes are local to your installation and tied to its calibration.
-4. **Prepare and fly.** Set your aircraft URI in [the radio configuration](config/crazyflie_transport.json) and grant USB access using the [Crazyradio rules](systemd/99-bitcraze.rules). Copy [the flight envelope template](examples/flight_envelope.template.json) to `config/flight_envelope.json`. Enter your measured clearances, tracking range and operating limits, with their source and date. With the aircraft stationary, run motor-free preparation. The operator starts the flight from the browser after preparation. Mission reports and command events are saved under `artifacts/flight/`.
+Before flying, set the aircraft URI in [the radio configuration](config/crazyflie_transport.json) and grant USB access using the [Crazyradio rules](systemd/99-bitcraze.rules). Copy [the flight envelope template](examples/flight_envelope.template.json) to `config/flight_envelope.json` and enter the measured clearances, tracking range, and operating limits for your installation.
 
 ## License and contact
 
