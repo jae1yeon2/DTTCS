@@ -1,0 +1,5 @@
+.setup-summary .header-battery{gap:5px;padding:4px 8px;border:1px solid #53666e;border-radius:4px;color:#b8d4d9;font-size:11px}
+.setup-summary .header-battery[hidden]{display:none!important}
+.header-battery[data-fresh="false"]{color:#c5b986;border-color:#665f4d}
+.header-battery b{font-variant-numeric:tabular-nums}
+@media(max-width:850px){.setup-summary:has(.header-battery:not([hidden])){display:flex}}

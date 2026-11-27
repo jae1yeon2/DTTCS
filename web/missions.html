@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>World Missions · Drone Mocap</title>
+    <link rel="stylesheet" href="/static/missions.css?v=20261030-current-circle50" />
+  </head>
+  <body data-step="mode">
+    <header>
+      <div class="brand">
+        <a href="/">Drone Mocap</a><span>4-camera motion capture</span>
+      </div>
+      <span id="connection">연결 확인 중</span>
+    </header>
+    <nav aria-label="작업 화면">
+      <a href="/">← Cameras · Calibration · Tracking</a>
+      <a class="active" href="/missions" aria-current="page">World Missions</a>
+      <span class="nav-note">고정 월드 좌표</span>
+    </nav>
+    <main>
+      <section class="visual">
+        <div class="toolbar">
+          <strong>3D 경로</strong>
+          <span class="legend"
+            ><i class="planned"></i>계획 · 이동 방향 → <i class="current"></i>현재점 <span id="actualLegend"><i class="actual"></i>실제 궤적</span></span
+          >
+          <div class="view-actions">
+            <button id="fit">전체 보기</button><button id="top">위에서</button
+            ><button id="missionCameraViews" aria-pressed="false" hidden>카메라 위치</button>
+            <button id="previews">카메라 보기</button>
+          </div>
+        </div>
+        <div class="viewport">
+          <canvas
+            id="scene"
+            aria-label="월드 좌표 경로. 드래그 회전, 휠 확대"
+          ></canvas>
+          <div id="livePointMarker" class="live-point-marker" role="img" aria-label="현재 추적점" hidden><span>현재점</span></div>
+          <section id="altimeter" class="altimeter" aria-label="추적 대상 월드 Z 고도계" data-live="false">
+            <div class="altitude-heading">추적 높이 <b>Z</b></div>
+            <div id="altitudeSource" class="altitude-source">대상 대기</div>
+            <div class="altitude-value"><strong id="altitudeValue">—</strong><span>cm</span></div>
+            <div id="altitudeState" class="altitude-state">새 위치 대기</div>
+            <div class="altitude-scale" aria-hidden="true">
+              <div id="altitudeTicks" class="altitude-ticks"></div>
+              <div class="altitude-track"><div id="altitudeFill" hidden></div></div>
+              <div id="altitudeMarker" class="altitude-marker" hidden><span></span></div>
+            </div>
+            <div class="altitude-reference">월드 원점 기준<br>추적점의 Z 위치</div>
+          </section>
+          <div id="emptyScene">
+            <strong>월드 좌표로 경로를 만듭니다</strong
+            ><span
+              >저장된 경로를 불러오거나, 모드를 고르고 새 좌표를 지정하세요.</span
+            >
+          </div>
+          <span class="view-hint">드래그 회전 · 휠 확대 · 단위 m</span>
+        </div>
+        <div class="readout">
+          <span id="pose">위치 대기</span
+          ><span id="quality">m 단위 · 월드 원점 고정</span>
+        </div>
+        <div id="cameras" hidden>
+          <figure>
+            <figcaption>CAM0</figcaption>
+            <img data-camera="cam0" alt="" /><span>프리뷰 대기</span>
+          </figure>
+          <figure>
+            <figcaption>CAM1</figcaption>
+            <img data-camera="cam1" alt="" /><span>프리뷰 대기</span>
+          </figure>
+          <figure>
+            <figcaption>CAM2</figcaption>
+            <img data-camera="cam2" alt="" /><span>프리뷰 대기</span>
+          </figure>
+          <figure>
+            <figcaption>CAM3</figcaption>
+            <img data-camera="cam3" alt="" /><span>프리뷰 대기</span>
+          </figure>
+        </div>
+        <div class="toolbar">
+          <button id="record">점 궤적 CSV 기록</button
+          ><button id="recordStop">기록 종료</button
+          ><a href="/api/recording/latest">CSV 다운로드</a
+          ><button id="clearTrail">표시 궤적 지우기</button><button id="showLastTrail" disabled>지난 실행 궤적 보기</button>
+        </div>
+      </section>
+      <aside>
+        <div class="inspector-title">
+          <h1>World Missions</h1>
+          <span id="sessionBadge">준비 전</span>
+        </div>
+        <section id="batteryPanel" class="battery-panel" data-live="false" aria-label="드론 배터리">
+          <div><span>드론 배터리</span><strong id="batteryVoltage">— V</strong></div>
+          <span id="batteryState">기체 준비 중 전압을 읽습니다</span>
+          <small id="batteryNotice" hidden></small>
+        </section>
+        <div class="steps" role="tablist" aria-label="경로 설정 단계">
+          <button
+            data-step="mode"
+            id="tab-mode"
+            role="tab"
+            aria-controls="step-mode"
+            aria-selected="true"
+          >
+            1 모드
+          </button>
+          <button
+            data-step="points"
+            id="tab-points"
+            role="tab"
+            aria-controls="step-points"
+            aria-selected="false"
+          >
+            2 좌표
+          </button>
+          <button
+            data-step="route"
+            id="tab-route"
+            role="tab"
+            aria-controls="step-route"
+            aria-selected="false"
+          >
+            3 경로
+          </button>
+          <button
+            data-step="run"
+            id="tab-run"
+            role="tab"
+            aria-controls="step-run"
+            aria-selected="false"
+          >
+            4 실행
+          </button>
+        </div>
+        <div class="inspector-scroll">
+          <section
+            id="step-mode"
+            class="step-panel"
+            data-panel="mode"
+            role="tabpanel"
+            aria-labelledby="tab-mode"
+          >
+            <h2>어떤 실험을 할까요?</h2>
+            <div class="library-box">
+              <label
+                >저장된 경로<select id="savedRoutes">
+                  <option value="">저장된 경로 선택</option>
+                </select></label
+              >
+              <div class="row"><button id="loadRoute">불러오기</button><button id="newRoute">새 경로</button></div>
+              <p id="loadedInfo" class="muted"></p>
+            </div>
+            <label
+              >모드<select id="mode">
+                <option value="hover">1 · 지정 좌표 호버</option>
+                <option value="waypoints">2 · 좌표 순서 지정</option>
+                <option value="two_point">3 · 두 지점 왕복 / 원</option>
+                <option value="preset">4 · 복합 경로 선택</option>
+              </select></label
+            >
+            <div data-modes="waypoints">
+              <label
+                >방문 순서 수<select id="waypointCount">
+                  <option value="2">2개</option>
+                  <option value="3">3개</option>
+                  <option value="4">4개</option>
+                  <option value="5" selected>5개</option>
+                  <option value="6">6개</option>
+                  <option value="7">7개</option>
+                  <option value="8">8개</option>
+                  <option value="9">9개</option>
+                  <option value="10">10개</option>
+                  <option value="11">11개</option>
+                  <option value="12">12개</option>
+                  <option value="13">13개</option>
+                  <option value="14">14개</option>
+                  <option value="15">15개</option>
+                  <option value="16">16개</option>
+                  <option value="17">17개</option>
+                  <option value="18">18개</option>
+                  <option value="19">19개</option>
+                  <option value="20">20개</option>
+                </select></label
+              >
+            </div>
+            <div class="mode-summary">
+              <strong id="modeRequirement"></strong>
+              <p id="modeDescription"></p>
+            </div>
+            <p id="modeNextHint" class="muted">
+              밝은 점이나 드론 LED로 좌표를 찍거나, 저장된 경로를 불러오세요.
+            </p>
+            <button id="modeNext" class="next-step" data-next="points">
+              좌표 지정으로 →
+            </button>
+          </section>
+          <section
+            id="step-points"
+            class="step-panel"
+            data-panel="points"
+            role="tabpanel"
+            aria-labelledby="tab-points"
+          >
+            <h2>
+              <span id="pointsTitle">호버 좌표 지정</span
+              ><span id="pointCount">0개 저장</span>
+            </h2>
+            <p id="pointRequirement"></p>
+            <p>
+              같은 월드 원점에서 점을 옮기고 지정하세요. LED 2개는 두 점의
+              중점을 저장합니다.
+            </p>
+            <div class="row">
+              <select id="source">
+                <option value="single_blob">밝은 점 1개</option>
+                <option value="two_led">LED 2개 중점</option>
+                <option value="active_marker">
+                  드론 Active Marker
+                </option></select
+              ><button id="track">추적 적용</button>
+            </div>
+            <div class="row">
+              <button id="capture" class="primary">＋ 현재 좌표 추가</button>
+            </div>
+            <p class="muted">
+              찍은 순서대로 번호가 붙습니다. 이름 입력 없이 바로 추가하세요.
+            </p>
+            <ol id="points">
+              <li class="empty-points">아직 지정한 좌표가 없습니다.</li>
+            </ol>
+            <div data-modes="hover">
+              <label
+                ><span id="anchorLabel">호버 좌표</span
+                ><select id="pointId" class="pointSelect"></select
+              ></label>
+            </div>
+            <div data-modes="waypoints">
+              <h3>방문 순서</h3>
+              <div id="waypointOrder"></div>
+              <p class="muted">
+                각 순서에 사용할 좌표를 고르세요. 같은 좌표를 다시 방문할 수
+                있습니다.
+              </p>
+            </div>
+            <div data-modes="two_point">
+              <div class="row">
+                <label
+                  >지점 1<select
+                    id="pointA"
+                    class="pointSelect"
+                  ></select></label
+                ><label
+                  >지점 2<select id="pointB" class="pointSelect"></select
+                ></label>
+              </div>
+            </div>
+            <p id="selectionInfo" role="status"></p>
+            <p id="calibration" class="muted"></p>
+            <button class="next-step" data-next="route">경로 설정으로 →</button>
+          </section>
+          <section
+            id="step-route"
+            class="step-panel"
+            data-panel="route"
+            role="tabpanel"
+            aria-labelledby="tab-route"
+          >
+            <h2>경로 설정</h2>
+            <p id="routeSummary" class="mode-summary"></p>
+            <div data-modes="two_point">
+              <label
+                >모양<select id="shape">
+                  <option value="line">직선 왕복</option>
+                  <option value="circle">두 점을 지름으로 하는 원</option>
+                </select></label
+              ><label
+                >왕복 / 회전 횟수<input
+                  id="repeats"
+                  type="number"
+                  min="1"
+                  max="10"
+                  value="1"
+              /></label>
+            </div>
+            <div data-modes="preset">
+              <p>
+                현재 카메라 보정과 월드 원점으로 경로 중심을 배치합니다. 좌표를
+                찍을 필요가 없습니다.
+              </p>
+              <label
+                >월드 기준 중심 높이 (m)<input
+                  id="presetHeight"
+                  type="number"
+                  min=".10"
+                  max="1"
+                  step=".01"
+                  value=".35"
+              /></label>
+              <label
+                >경로 모양<select id="preset">
+                  <option value="clover">네 잎 루프</option>
+                  <option value="wave_loop">입체 웨이브</option>
+                </select></label
+              ><label
+                >경로 크기 (m)<input
+                  id="scale"
+                  type="number"
+                  min=".04"
+                  max="1"
+                  step=".01"
+                  value=".20"
+              /></label>
+            </div>
+            <div class="row">
+              <label id="circleTiming" hidden><span><input id="fitTime" type="checkbox" checked /> 전체 시간 맞춤</span><input id="flightTime" type="number" min="20" max="120" step="1" value="50" /><small>초 · 이륙·복귀·착륙 포함 계획</small></label>
+              <label
+                ><span id="holdLabel">호버 시간 (초)</span
+                ><input
+                  id="hold"
+                  type="number"
+                  step=".1"
+                  min="0"
+                  max="60"
+                  value=".5" /></label
+              ><label
+                ><span id="speedLabel">속도 상한 (m/s)</span><input
+                  id="speed"
+                  type="number"
+                  min=".02"
+                  max=".50"
+                  step=".01"
+                  value=".50"
+              /></label>
+            </div>
+            <p>
+              이륙점 위 20cm → 지정 경로 시작점 → 경로 → 이륙점 위 → 착륙. 복합
+              경로는 중간 정지 없이 통과합니다. 원과 복합 경로에는 지점 유지
+              시간이 적용되지 않습니다. 기본 속도 상한은 0.50m/s이며 짧은 구간은
+              가속도 제한에 맞춰 감속합니다. 복귀 후 0.5초 유지하고 착륙합니다.
+            </p>
+            <button id="preview">경로와 카메라 범위 확인</button>
+            <p id="planInfo"></p>
+            <div class="library-box">
+              <label
+                >경로 이름<input
+                  id="routeName"
+                  maxlength="80"
+                  placeholder="저장할 경로 이름"
+              /></label>
+              <button id="saveRoute">현재 경로 저장</button>
+            </div>
+            <button class="next-step" data-next="run">준비와 실행으로 →</button>
+          </section>
+          <section
+            id="step-run"
+            class="step-panel"
+            data-panel="run"
+            role="tabpanel"
+            aria-labelledby="tab-run"
+          >
+            <h2>준비와 실행</h2>
+            <p>
+              무모터 준비가 IR·카메라·기체를 확인합니다. 준비 완료 후
+              실험 시작을 누르세요. 준비 버튼으로 이륙하지 않습니다.
+            </p>
+            <button id="prepare">무모터 준비</button>
+            <p id="phase">준비 전</p>
+            <details class="run-record">
+              <summary>실행 기록 · 원인 확인</summary>
+              <div id="runIdentity">아직 실행 기록 없음</div>
+              <p id="runOutcome">준비·시작·종료 과정은 자동 기록됩니다.</p>
+              <a id="reportLink" href="/api/world-missions/evidence/report" hidden>결과 JSON</a>
+              <a id="runtimeLink" href="/api/world-missions/evidence/runtime" hidden>전압·위치·단계 기록</a>
+              <a href="/api/world-missions/evidence/requests">버튼 요청 기록</a>
+            </details>
+            <p>기체와 보호 구역을 확인한 뒤 직접 시작하세요. 시작 클릭이 이번 경로의 1회 실행 요청입니다.</p>
+            <div class="row">
+              <button id="start" class="primary" disabled>
+                실험 시작 · 1회 비행</button
+              ><button id="abort" class="danger" disabled>
+                착륙 / 중단 요청
+              </button>
+            </div>
+            <p class="muted">
+              준비와 경로 투영은 비행 검증 결과가 아닙니다. 실제 동작은 시작
+              클릭 후의 최신 기체 검사와 기존 고장 대응을 따릅니다.
+            </p>
+          </section>
+        </div>
+        <div class="inspector-footer">
+          모드 선택 → 좌표 지정 → 경로 확인 → 직접 시작
+        </div>
+      </aside>
+    </main>
+    <div id="message" role="status" aria-live="polite"></div>
+    <script src="/static/camera_scene.js?v=20261124-mission-overview"></script>
+    <script src="/static/missions.js?v=20261124-launch-cameras"></script>
+  </body>
+</html>

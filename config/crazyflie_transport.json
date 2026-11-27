@@ -1,0 +1,8 @@
+{
+  "uri": "radio://0/80/2M/E7E7E7E7E7",
+  "firmware_package": "2026.10",
+  "expected_stm_tag": "2026.08",
+  "expected_nrf_tag": "2026.08",
+  "expected_protocol": 12,
+  "cflib_version": "0.1.33"
+}

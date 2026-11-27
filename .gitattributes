@@ -1,0 +1,4 @@
+* text=auto eol=lf
+# Preserve exact device snapshot bytes: evidence fields may contain file hashes.
+config/** -text
+artifacts/** -text

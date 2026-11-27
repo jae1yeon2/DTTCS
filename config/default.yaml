@@ -1,0 +1,279 @@
+mode: hardware
+
+camera:
+  provider: arducam_camarray
+  aggregate_device: /dev/video0
+  aggregate_width: 5120
+  aggregate_height: 800
+  sensor_width: 1280
+  sensor_height: 800
+  camera_count: 4
+  camera_order: [cam0, cam1, cam2, cam3]
+  layout: horizontal_linear
+  target_fps: 45
+  capture_buffers: 2
+  pixel_format: GREY
+  convert_rgb: false
+  preview_width: 640
+  workbench_preview_width: 480
+  preview_fps: 15
+  prefer_native_monochrome: true
+  monochrome_channel_tolerance: 1
+  profile_warmup: 50
+  profile_samples: 1000
+  v4l2_controls:
+    frame_rate: 45
+    exposure: 40
+    analogue_gain: 100
+  controls_file: config/camera_controls.yaml
+  calibration_file: config/camera_calibration.yaml
+  open_timeout_seconds: 5
+
+camera_recording:
+  directory: camera_recordings
+  fps: 15
+  codec: MJPG
+  queue_size: 12
+  minimum_free_gb: 5
+
+# These are experiment starting points, not final optical settings. Apply them
+# explicitly and keep every real run in a recording manifest before promotion.
+camera_profiles_file: config/camera_profiles.yaml
+camera_profiles:
+  printed_fiducial:
+    label: Printed AprilTag / scene
+    purpose: printed AprilTag board and room-visible setup
+    status: live_sweep_verified_20260912
+    controls: {frame_rate: 45, exposure: 500, analogue_gain: 100}
+  tablet_checkerboard:
+    label: Tablet checkerboard
+    purpose: emissive tablet checkerboard calibration or tracking
+    status: starting_point_unverified
+    controls: {frame_rate: 45, exposure: 40, analogue_gain: 100}
+  led_tracking:
+    label: IR LED tracking
+    purpose: Active Marker and drone LED isolation
+    status: starting_point_from_prior_still_frames
+    controls: {frame_rate: 45, exposure: 1, analogue_gain: 100}
+
+checkerboard:
+  columns_inner_corners: 8
+  rows_inner_corners: 3
+  square_spacing: 23.0
+  spacing_unit: mm
+  min_samples: 12
+  preview_fps: 5
+  live_detection_fps: 3
+  auto_capture: true
+  auto_capture_interval_seconds: 0.5
+  auto_capture_min_corner_motion_px: 12.0
+  sample_directory: calibration_samples
+
+setup_targets:
+  state_file: config/setup_target_state.yaml
+  calibration_default: checkerboard
+  world_default: checkerboard
+  aruco_profiles:
+    profile_1:
+      label: AprilTag 36h11 6x6 Profile 1
+      markers_x: 6
+      markers_y: 6
+      marker_length: 3.52
+      marker_separation: 1.056
+      spacing_unit: cm
+      dictionary: DICT_APRILTAG_36h11
+      first_marker_id: 0
+      border_bits: 2
+      id_layout: bottom_left_row_major
+      corner_order_shift: 2
+
+calibration_validation:
+  candidate_directory: calibration_candidates
+  intrinsic_rms_warn_px: 1.0
+  intrinsic_rms_fail_px: 3.0
+  stereo_rms_warn_px: 1.5
+  stereo_rms_fail_px: 4.0
+  baseline_relative_warn: 0.25
+  baseline_relative_fail: 0.60
+  reference_baselines_m: {}
+
+layout_metadata:
+  type: free_4_camera_rig
+  physical_order: [cam0, cam1, cam2, cam3]
+  viewing_direction: parallel_forward
+  measured_baselines_m: {}
+
+tracking:
+  required_camera_observations: 2
+  target: checkerboard
+  detection_max_width: 640
+  aruco_detection_max_width: 1280
+  # Process every synchronized input set. The hot path is LK + PnP; costly
+  # cold-start detection stays on four bounded background workers.
+  pose_detection_fps: 45.0
+  process_every_capture: true
+  opencv_threads: 1
+  async_acquisition: true
+  acquisition_retry_seconds: 0.35
+  acquisition_stationary_retry_seconds: 2.0
+  acquisition_scene_change_threshold: 1.2
+  # AsterTrack-style asynchronous catch-up: detector workers retain scaled
+  # intermediate frames and LK-forward a completed detection to realtime.
+  acquisition_catchup_history_frames: 128
+  acquisition_catchup_width: 640
+  # Current-frame forward/backward LK validates completed background seeds, so
+  # allow a slower Jetson search to finish without ever publishing a stale pose.
+  acquisition_max_age_seconds: 3.0
+  origin_max_pose_age_seconds: 1.0
+  world_init_samples: 12
+  world_candidate_manifest: config/world_origin_candidates.yaml
+  world_candidate_directory: world_origin_candidates
+  world_candidate_count: 3
+  world_candidate_capture_interval_seconds: 0.5
+  world_min_inlier_ratio: 0.75
+  world_translation_outlier_m: 0.05
+  world_rotation_outlier_deg: 8.0
+  lk_win_size: 15
+  lk_max_level: 3
+  lk_max_error: 30.0
+  lk_fb_max_error_px: 1.5
+  # Recorded fast moves retained 14-15/24 geometrically consistent corners
+  # (0.59-0.64), but the old 0.65 cutoff discarded both usable cameras at
+  # once. Eight-point minimum + FB check + homography RANSAC + reprojection
+  # and pose-jump validation remain active after this retention threshold.
+  min_tracking_ratio: 0.50
+  min_tracking_points: 8
+  max_reprojection_error_px: 3.0
+  max_translation_jump_m: 0.50
+  max_rotation_jump_deg: 60.0
+  recovery_roi_scales: [1.5, 2.5]
+  # LOST cameras retry the bounded 384 px search on every new synchronized
+  # frame.  Every second attempt adds the perspective-tolerant SB fallback.
+  lost_redetect_interval_frames: 1
+  lost_fast_detection_max_width: 384
+  lost_sb_scan_interval: 2
+  lost_full_scan_interval: 8
+  redetect_interval_frames: 60
+  pnp_method: iterative_guess
+  logging_queue_size: 512
+  logging_flush_interval_seconds: 1.0
+  max_trajectory_points: 20000
+  trajectory_preview_points: 1500
+  fps_window_seconds: 3.0
+  recording_directory: recordings
+
+control:
+  enabled: false
+  max_speed_mps: 0.30
+  kp: [0.70, 0.70, 0.80]
+  kd: [0.18, 0.18, 0.22]
+
+mavlink:
+  enabled: false
+  transport_url: udpin:0.0.0.0:14540
+  serial_baud: 57600
+  send_commands: false
+
+# Crazyflie preparation is fail-closed. The current checkerboard world frame
+# must be mapped and physically axis-checked before any external pose is sent.
+crazyflie:
+  enabled: false
+  hardware_validation_complete: false
+  uri: null
+  send_external_pose: false
+  send_setpoints: false
+  flight_recording:
+    directory: flight_recordings
+    telemetry_rate_hz: 10
+  active_marker_config: config/active_marker.yaml
+  active_marker:
+    live_enabled: true
+    association: projected_geometry
+    identity_profile: front_brightest
+    detection:
+      threshold: 230
+      relative_threshold: 32
+      relative_min_intensity: 96
+      min_area_px: 3
+      max_area_px: 600
+      max_reprojection_error_px: 4.0
+      # Previous-pose bundle fit is the real-time path; cold-start keeps the
+      # broader solve budget for recovery.
+      steady_fixed_association: true
+      # Keep these experiment-tunable. The saved replay benchmark must show a
+      # win without a valid-ratio regression before changing them in production.
+      detection_workers: 4
+      # Research baseline: once pose is locked, one union ROI per camera and
+      # multi-view triangulation/Kabsch replace full-frame detection plus a
+      # numerical bundle solve on every frame.
+      steady_roi_enabled: true
+      steady_roi_margin_px: 96
+      # Extrapolate the last two accepted poses by one bounded frame before
+      # building the ROI/LED assignment. This follows the constant-velocity
+      # projection used by published high-speed active-marker trackers.
+      motion_prediction_enabled: true
+      motion_prediction_gain: 0.75
+      motion_prediction_max_horizon_s: 0.05
+      motion_prediction_max_translation_m: 0.05
+      motion_prediction_max_rotation_deg: 30.0
+      steady_triangulation_enabled: true
+      steady_triangulation_reprojection_error_px: 10.0
+      steady_rigid_fit_error_m: 0.015
+      profiler_warmup: 20
+      profiler_samples: 1000
+      # front_off recovery is bounded so clutter or motion blur cannot block
+      # the single pose-processing thread for seconds/minutes.
+      max_bootstrap_blobs: 5
+      max_off_bootstrap_blobs: 4
+      max_off_bootstrap_mappings: 12
+      bootstrap_retry_interval_frames: 5
+      steady_state_max_nfev: 8
+      bootstrap_max_nfev: 8
+      max_world_tilt_deg: 45.0
+      cold_start_after_lost_frames: 30
+  simulation:
+    enabled: true
+    lag_s: 0.22
+    noise_std_m: 0.002
+  safety:
+    max_pose_age_s: 0.15
+    minimum_pose_rate_hz: 10.0
+    minimum_recent_valid_ratio: 0.80
+    # Flight-start policy only; no synthetic battery percentage is derived.
+    # pm.state can still force CHARGING / LOW_POWER / SHUTDOWN regardless of V.
+    battery:
+      telemetry_max_age_s: 3.0
+      flight_start_min_v: 3.4
+      recharge_v: 3.4
+      firmware_low_v: 3.2
+      firmware_critical_v: 3.0
+    flight_volume_m:
+      x_min: -1.5
+      x_max: 1.5
+      y_min: -1.5
+      y_max: 1.5
+      z_min: 0.15
+      z_max: 2.0
+    trajectory_limits:
+      max_speed_mps: 0.70
+      max_acceleration_mps2: 1.50
+      max_jerk_mps3: 8.0
+  flight_frame:
+    verified: false
+    verification_source: null
+    T_cf_global_from_world: null
+  pose_ipc:
+    enabled: true
+    host: 127.0.0.1
+    port: 8091
+
+web:
+  bind_host: 0.0.0.0
+  port: 8080
+  preview_quality: 75
+  calibration_log_limit: 60
+
+profiling:
+  warmup_frames: 50
+  sample_count: 1000
+  system_interval_ms: 1000

@@ -1,0 +1,8 @@
+# A stationary marker origin supplies the observed axes for a World Mission.
+# The identity basis here carries no calibration or flight approval.
+up_axis_world: [0, 0, 1]
+status: unverified
+horizontal_axes_verified: false
+yaw_alignment_verified: false
+marker_identity_verified: false
+flight_output_ready: false

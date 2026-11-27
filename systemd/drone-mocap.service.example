@@ -1,0 +1,18 @@
+[Unit]
+Description=Jetson Mocap control panel
+After=network-online.target
+
+[Service]
+Type=simple
+User=dttcs
+WorkingDirectory=/opt/dttcs
+Environment=DRONE_MOCAP_CONFIG=/opt/dttcs/config/default.yaml
+# Device must match camera.aggregate_device in the configuration above.
+Environment=DRONE_MOCAP_BOOT_CAMERA_DEVICE=/dev/video0
+ExecStart=/opt/dttcs/.venv/bin/uvicorn drone_mocap.control:app --host 0.0.0.0 --port 8080 --no-access-log --timeout-graceful-shutdown 3
+KillMode=mixed
+TimeoutStopSec=180
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,11 @@
+# Observed working versions, not a portable lockfile or an OS image recipe.
+numpy==1.21.5
+scipy==1.8.0
+PyYAML==5.4.1
+fastapi==0.141.1
+httpx==0.28.1
+uvicorn==0.52.4
+pydantic==2.13.4
+starlette==1.6.0
+pymavlink==2.4.49
+pyserial==3.5

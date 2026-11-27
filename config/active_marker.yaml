@@ -1,0 +1,65 @@
+schema_version: 1
+
+marker:
+  frame: crazyflie_body
+  coordinates_verified: true
+  coordinate_source: Bitcraze Active marker deck datasheet Rev 2 mechanical drawing; unmodified 75x75 mm deck, LED centers 35 mm from deck center
+  deck_revision: 2
+  coordinate_convention: +X front, +Y left, +Z up; origin at deck center; metres
+  leds:
+    front: [0.035, 0.0, 0.0]
+    right: [0.0, -0.035, 0.0]
+    back: [-0.035, 0.0, 0.0]
+    left: [0.0, 0.035, 0.0]
+
+optics:
+  wavelength_nm: 850
+  bandpass_filter_verified: false
+  external_ir_illumination_verified: false
+  bottom_view_visibility_verified: false
+
+detection:
+  threshold_mode: absolute_or_local_contrast
+  threshold: 230
+  relative_threshold: 32
+  relative_min_intensity: 96
+  min_area_px: 3
+  max_area_px: 600
+  saturation_threshold: 250
+  hardware_validated: false
+
+association:
+  method: distinct_led_bootstrap_then_projected_geometry
+  active_identity_profile: front_brightest
+  profiles:
+    front_brightest:
+      distinct_marker: front
+      signature: brightest
+      min_intensity_delta: 12
+      hardware_validated: false
+    front_dimmest:
+      distinct_marker: front
+      signature: dimmest
+      min_intensity_delta: 12
+      hardware_validated: false
+    front_off:
+      distinct_marker: front
+      signature: "off"
+      min_intensity_delta: 0
+      hardware_validated: false
+  max_prediction_error_px: 45
+  brightness_role: cold-start identity cue only; steady-state association uses projected rigid geometry
+
+quality:
+  min_visible_leds: 3
+  required_camera_observations: 2
+  bootstrap_required_camera_observations: 3
+  max_consensus_translation_m: 0.05
+  max_consensus_rotation_deg: 10.0
+  max_joint_reprojection_error_px: 10.0
+  max_joint_bootstrap_seeds: 2
+  max_joint_translation_jump_m: 0.15
+  max_joint_rotation_jump_deg: 45.0
+  max_reprojection_error_px: 4.0
+  max_rigid_fit_error_m: 0.015
+  max_pose_age_ms: 150

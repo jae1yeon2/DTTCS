@@ -1,0 +1,460 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>OV9281 · Motion Capture</title>
+  <link rel="stylesheet" href="/static/style.css?v=20261123-world-overview">
+  <link rel="stylesheet" href="/static/battery.css?v=20261030-1">
+</head>
+<body class="system-idle">
+  <header>
+    <div class="product-title">
+      <h1>Drone Mocap</h1>
+      <span>Jetson Orin Nano · B0267 · 4× OV9281</span>
+    </div>
+    <div class="header-actions">
+      <span id="originHeaderState" class="origin-header unset" hidden>월드 원점: 확인 중</span>
+      <div class="health"><span id="healthDot"></span><span id="healthText">연결 확인 중</span></div>
+      <button id="stopSystem" class="hidden" type="button">모션캡처 시스템 끄기</button>
+      <button id="powerOff" class="danger" type="button">젯슨 끄기</button>
+    </div>
+  </header>
+
+  <section id="systemPanel" class="system-panel" aria-live="polite">
+    <aside class="standby-sidebar">
+      <div class="standby-sidebar-head"><h2>제어 서버</h2><span>대기</span></div>
+      <dl>
+        <div><dt>SSH / 제어 웹</dt><dd>실행 중</dd></div>
+        <div><dt>카메라 처리</dt><dd>중지</dd></div>
+        <div><dt>자동 시작</dt><dd>사용 안 함</dd></div>
+      </dl>
+      <p>카메라 처리는 필요할 때만 시작합니다.</p>
+    </aside>
+    <div class="standby-console">
+      <div class="standby-heading">
+        <div><h2 id="systemHeading">모션캡처 대기 모드</h2><p id="systemMessage">연결 상태를 확인하고 있습니다.</p></div>
+        <span class="standby-state">CAPTURE OFF</span>
+      </div>
+      <div class="standby-actions">
+        <button id="startSystem" class="primary" type="button" disabled>모션캡처 시작</button>
+        <button id="openFlightStandby" type="button">드론 연결 준비</button>
+      </div>
+      <div class="system-help" aria-label="전원 및 실행 동작 설명">
+        <div><strong>모션캡처 시작</strong><span>카메라 4대와 영상 처리를 켜고 카메라 화면을 엽니다.</span></div>
+        <div><strong>모션캡처 끄기</strong><span>녹화를 저장하고 카메라 처리만 종료합니다. SSH와 이 페이지는 유지됩니다.</span></div>
+        <div><strong>젯슨 끄기</strong><span>작업을 정리하고 운영체제를 종료합니다. SSH와 웹 접속도 종료됩니다.</span></div>
+      </div>
+      <p id="lastSystemRecording" class="system-last-recording"></p>
+    </div>
+  </section>
+
+  <nav id="tabs" aria-label="작업 화면">
+    <button data-mode="viewer" class="active">Cameras</button>
+    <button data-mode="calibration">Calibration</button>
+    <button data-mode="world">World Origin</button>
+    <button data-mode="tracking">Tracking</button>
+    <button data-screen="manual">Drone</button>
+    <button data-screen="autopilot">Open-Loop Flight</button>
+    <a id="worldMissionsLink" class="nav-link" href="/missions">World Missions</a>
+    <div class="setup-summary" aria-label="설정 완료 상태">
+      <span id="headerBattery" class="header-battery" hidden aria-live="polite"><span aria-hidden="true">▰</span><b id="headerBatteryValue">— V</b><span id="headerBatteryState"></span></span>
+      <span>CAL <b id="calibrationReady">—</b></span>
+      <span>WORLD <b id="originReady">—</b></span>
+    </div>
+  </nav>
+
+  <main>
+    <section class="camera-section">
+      <div class="section-head">
+        <div>
+          <h2>카메라 <span id="cameraCount" class="muted">— / 4</span></h2>
+          <p id="captureSummary">입력 대기 중</p>
+        </div>
+        <div class="view-switch camera-setup-switch">
+          <label>카메라 시작값
+            <select id="cameraProfile">
+              <option value="tablet_checkerboard">태블릿 체커보드 · 화면 억제</option>
+              <option value="printed_fiducial">인쇄 AprilTag · 밝은 장면</option>
+              <option value="led_tracking">IR LED · 주변광 억제</option>
+            </select>
+          </label>
+          <button id="applyCameraProfile" type="button">프로필 적용</button>
+          <span id="experimentRecordingState">REC OFF</span>
+          <span aria-label="카메라 배치">2 × 2</span>
+          <button id="restoreCameras" class="hidden" type="button">4대 보기</button>
+          <button id="retryCamera">카메라 재연결</button>
+        </div>
+      </div>
+      <div id="cameraGrid" class="camera-grid">
+        <article class="camera-card preview-unavailable"><div class="camera-label"><b>CAM0</b><span id="cam0Stat">OFFLINE</span></div><img data-camera="cam0" alt=""></article>
+        <article class="camera-card preview-unavailable"><div class="camera-label"><b>CAM1</b><span id="cam1Stat">OFFLINE</span></div><img data-camera="cam1" alt=""></article>
+        <article class="camera-card preview-unavailable"><div class="camera-label"><b>CAM2</b><span id="cam2Stat">OFFLINE</span></div><img data-camera="cam2" alt=""></article>
+        <article class="camera-card preview-unavailable"><div class="camera-label"><b>CAM3</b><span id="cam3Stat">OFFLINE</span></div><img data-camera="cam3" alt=""></article>
+      </div>
+    </section>
+
+    <section class="panel mode-panel" data-panel="viewer">
+      <div class="dock-heading"><h2>카메라 제어</h2><span>원본 영상</span></div>
+      <p>동일한 결합 프레임의 CAM0 → CAM3 영상입니다. 카메라 이름을 누르면 해당 영상을 확대합니다.</p>
+      <div class="form-row exposure-row">
+        <label>CAM0 기준 노출
+          <input id="exposureSlider" type="range" min="1" max="1000" step="1" value="40">
+        </label>
+        <label>노출값
+          <input id="exposureValue" type="number" min="1" max="65523" step="1" value="40">
+        </label>
+        <label>아날로그 게인
+          <input id="analogueGainValue" type="number" min="100" max="1590" step="1" value="100">
+        </label>
+        <label>입력 FPS
+          <select id="cameraFrameRateValue"><option value="30">30 FPS</option><option value="45" selected>45 FPS</option></select>
+        </label>
+        <button id="applyExposure" type="button">네 카메라에 적용</button>
+      </div>
+      <p id="cameraControlState" class="warning">B0267의 노출과 게인은 네 센서에 공통 적용되며 적용값은 다음 카메라 시작에도 유지됩니다.</p>
+      <section class="camera-profile-editor">
+        <div class="camera-profile-editor-head">
+          <div><p class="panel-kicker">환경별 시작값</p><h3>카메라 프로필 편집</h3></div>
+          <span id="cameraProfileEditorState">선택 프로필 불러오기</span>
+        </div>
+        <label class="camera-profile-list-label">기존 프로필
+          <select id="cameraProfileList" size="3" aria-label="기존 카메라 프로필"></select>
+        </label>
+        <div class="camera-profile-fields">
+          <label class="profile-name">프로필 이름<input id="cameraProfileLabel" type="text" maxlength="80" placeholder="예: 인쇄 보드 · 주간"></label>
+          <label class="profile-purpose">사용 환경 · 목적<input id="cameraProfilePurpose" type="text" maxlength="200" placeholder="조명, 타깃, 필터 조건"></label>
+          <label>입력 FPS<input id="cameraProfileFps" type="number" min="1" max="45" step="1" value="45"></label>
+          <label>노출<input id="cameraProfileExposure" type="number" min="1" max="65523" step="1" value="500"></label>
+          <label>게인<input id="cameraProfileGain" type="number" min="100" max="1590" step="1" value="100"></label>
+        </div>
+        <div class="camera-profile-actions">
+          <button id="resetCameraProfile" type="button">기본값으로 초기화</button>
+          <button id="newCameraProfile" type="button">새 프로필 만들기</button>
+          <button id="applySelectedCameraProfile" type="button">선택 프로필 적용</button>
+          <button id="saveCameraProfile" class="primary" type="button">저장하고 적용</button>
+        </div>
+        <p class="profile-help">목록을 한 번 클릭하면 저장값이 즉시 편집기에 표시됩니다. 초기화는 저장 전 변경만 되돌리며, 새 프로필은 이름만 입력하면 내부 ID를 자동 생성합니다.</p>
+      </section>
+      <section class="camera-recording-panel">
+        <div class="camera-recording-head">
+          <div><p class="panel-kicker">동기 녹화</p><h3>카메라 4대 녹화</h3><p>CAM0~CAM3 영상과 공통 capture cycle 타임스탬프를 함께 저장합니다.</p></div>
+          <span id="cameraRecordingBadge" class="badge">녹화 중지</span>
+        </div>
+        <div class="camera-recording-controls">
+          <label>실험 이름<input id="cameraExperimentName" type="text" maxlength="80" placeholder="예: led_front_bright_01"></label>
+          <label>조건 · 관찰 메모<textarea id="cameraExperimentDescription" maxlength="500" rows="3" placeholder="LED 설정, 조명, 기체 방향, 확인할 항목"></textarea></label>
+          <label>저장 FPS<select id="cameraRecordingFps"><option value="15" selected>15 FPS</option><option value="30">30 FPS</option><option value="45">45 FPS</option></select></label>
+          <button id="cameraRecordingStart" class="primary" type="button">4대 녹화 시작</button>
+          <button id="cameraRecordingStop" type="button" disabled>녹화 중지</button>
+        </div>
+        <details class="inspector-group"><summary>녹화 현황 · 저장 파일</summary><div id="cameraRecordingFacts" class="facts camera-recording-facts"></div></details>
+      </section>
+      <details class="inspector-group"><summary>입력 · 동기화 진단</summary><div class="facts" id="viewerFacts"></div></details>
+    </section>
+
+    <section class="panel mode-panel calibration-inspector hidden" data-panel="calibration">
+      <div class="inspector-head">
+        <div><p class="panel-kicker">캘리브레이션 세션</p><h2 id="calibrationWorkflowTitle">보드 작업</h2></div>
+        <div class="actions"><span id="boardDetectState" class="badge">검출 0/4</span><span id="calState" class="badge">시작 대기</span></div>
+      </div>
+      <div class="calibration-scroll">
+        <section class="sample-hero">
+          <div><span>2·3·4대 조합 수집</span><strong id="sampleCountLarge">0세트</strong><small id="sampleDecision">2대 이상 동시 검출로 카메라를 연결합니다</small></div>
+          <div class="progress-track" aria-hidden="true"><span id="sampleProgressBar"></span></div>
+        </section>
+        <div id="calStepper" class="cal-stepper" aria-label="Calibration 진행 단계"></div>
+
+        <section class="cal-collection-panel" aria-label="저장된 카메라 조합">
+          <h3>조합별 저장 세트</h3>
+          <div id="calibrationCombinationTotals" class="cal-count-cards"></div>
+          <p class="cal-collection-help">세트마다 실제 검출된 대수로 한 번만 집계합니다. 조합의 숫자는 카메라 번호입니다.</p>
+          <div id="calibrationCombinationCounts" class="cal-combination-sections"></div>
+          <h3>계산 준비</h3>
+          <div id="calibrationCameraCounts" class="cal-observation-grid"></div>
+          <h4>카메라 간 연결 관측</h4>
+          <div id="calibrationLinkCounts" class="cal-observation-grid"></div>
+          <p class="cal-collection-help">3·4대 동시 세트도 포함합니다. 모든 쌍을 채울 필요 없이 전체 카메라가 이어지면 됩니다. 자세·화면 분포는 아래 Coverage에서 확인하세요.</p>
+        </section>
+        <section id="calibrationSolvePrompt" class="cal-solve-prompt" role="status" aria-live="polite">
+          <strong id="calibrationSolveTitle">계산에 필요한 관측을 모으고 있습니다</strong>
+          <p id="calibrationSolveMessage">카메라별 관측과 연결 상태를 확인하고 있습니다.</p>
+          <button id="solveCalibration" class="primary" disabled>계산 시작</button>
+        </section>
+        <section id="calculationMonitor" class="calculation-monitor" hidden aria-label="보정 계산 진행">
+          <div class="calculation-heading"><i id="calculationSpinner" class="calculation-spinner" aria-hidden="true"></i><strong id="calculationStage">계산 대기</strong><span id="calculationElapsed">0초</span></div>
+          <progress id="calculationProgress" max="100" value="0" aria-label="완료한 계산 단계"></progress>
+          <p id="calculationPercent">단계 완료 0%</p>
+          <p id="calculationResources">계산 중에는 카메라 입력·검출·미리보기를 잠시 쉽니다.</p>
+          <p class="cal-collection-help">퍼센트는 완료한 단계의 비율입니다. 남은 시간이나 최적화 반복률이 아닙니다.</p>
+          <ul id="calculationChecks" class="calculation-checks"></ul>
+          <details open><summary>계산 로그</summary><div id="calculationLog" class="calculation-log" role="log" aria-live="off"></div></details>
+          <a id="calculationLogDownload" href="/api/calibration/progress/log" hidden>계산 로그 다운로드</a>
+        </section>
+
+        <h3>카메라 검출</h3>
+        <div id="calProgress" class="facts calibration-progress"></div>
+
+        <details class="inspector-group" open>
+          <summary>저장된 캘리브레이션</summary>
+          <div class="saved-calibration-actions"><select id="savedCalibration" aria-label="저장된 캘리브레이션"><option value="">목록 불러오는 중</option></select><button id="refreshCalibrations" type="button">새로고침</button></div>
+          <p id="savedCalibrationInfo" class="warning">저장 파일을 선택하면 보정 날짜와 상태를 표시합니다.</p>
+          <button id="loadSavedCalibration" type="button" disabled>선택한 보정 적용</button>
+        </details>
+
+        <details class="inspector-group">
+          <summary>진행 · 성능 · 저장 파일</summary>
+          <div id="calProcessGrid" class="facts calibration-process"></div>
+        </details>
+        <details class="inspector-group">
+          <summary>결과 · Reprojection error</summary>
+          <div id="calMetrics" class="calibration-metrics">아직 계산된 결과가 없습니다.</div>
+        </details>
+        <details class="inspector-group calibration-settings" open>
+          <summary id="boardSettingsSummary">보드 프로필</summary>
+          <div class="form-row target-profile-form">
+            <label>타깃 종류<select id="calibrationTarget"><option value="checkerboard">체커보드</option><option value="aruco">AprilTag / ArUco 보드</option></select></label>
+            <label>Profile ID<input id="arucoProfileId" type="text" value="profile_1" maxlength="40"></label>
+          </div>
+          <div id="checkerboardFields" class="form-row">
+            <label>가로 내부 코너<input id="boardCols" type="number" min="3" value="8"></label>
+            <label>세로 내부 코너<input id="boardRows" type="number" min="3" value="3"></label>
+            <label>코너 간격<input id="boardSpacing" type="number" min="0.001" step="0.1" value="23"></label>
+            <label>단위<select id="boardUnit"><option value="mm">mm</option><option value="cm">cm</option><option value="m">m</option></select></label>
+          </div>
+          <div id="arucoFields" class="form-row hidden">
+            <label>가로 tags<input id="arucoCols" type="number" min="1" value="6"></label>
+            <label>세로 tags<input id="arucoRows" type="number" min="1" value="6"></label>
+            <label>Tag size<input id="arucoSize" type="number" min="0.001" step="0.001" value="3.52"></label>
+            <label>Spacing<input id="arucoSpacing" type="number" min="0" step="0.001" value="1.056"></label>
+            <label>단위<select id="arucoUnit"><option value="cm" selected>cm</option><option value="mm">mm</option><option value="m">m</option></select></label>
+            <label>Dictionary<select id="arucoDictionary"><option value="DICT_APRILTAG_36h11" selected>AprilTag 36h11</option><option value="DICT_6X6_250">ArUco 6X6 250</option><option value="DICT_6X6_50">ArUco 6X6 50</option><option value="DICT_6X6_100">ArUco 6X6 100</option><option value="DICT_6X6_1000">ArUco 6X6 1000</option><option value="DICT_5X5_250">ArUco 5X5 250</option><option value="DICT_4X4_250">ArUco 4X4 250</option><option value="DICT_7X7_250">ArUco 7X7 250</option></select></label>
+            <label>First ID<input id="arucoFirstId" type="number" min="0" value="0"></label>
+            <label>검은 테두리 bits<input id="arucoBorderBits" type="number" min="1" max="4" value="2"></label>
+            <label>ID 배열<select id="arucoIdLayout"><option value="bottom_left_row_major" selected>좌하단부터 위로</option><option value="top_left_row_major">좌상단부터 아래로</option></select></label>
+            <label>태그 회전(90°)<input id="arucoCornerShift" type="number" min="0" max="3" value="2"></label>
+          </div>
+          <p id="boardExpectation" class="warning">현재 검출 규격 확인 중</p>
+          <button id="applyBoard">캘리브레이션 타깃 적용</button>
+        </details>
+      </div>
+      <div class="actions calibration-actions">
+        <button id="newCalibrationSession">새 세션</button><button id="captureSample">수동 샘플</button><button id="applyCalibration">후보 적용</button><button id="saveCalibration">활성 YAML 저장</button><button id="loadCalibration">활성 YAML 불러오기</button>
+      </div>
+    </section>
+
+    <section id="calibrationLogDock" class="panel calibration-log-dock mode-extra hidden" data-mode="calibration">
+      <div class="log-dock-head"><div><span>메시지 로그</span><strong>캘리브레이션 이벤트</strong></div><span>상태 변화와 중요한 작업만 기록</span></div>
+      <div id="calEventLog" class="event-log" aria-live="polite">Calibration 이벤트 대기 중</div>
+    </section>
+
+    <section class="panel mode-panel workbench-inspector hidden" data-panel="world">
+      <div class="inspector-head"><div><p class="panel-kicker">월드 좌표</p><h2>월드 원점</h2></div><span id="worldState" class="badge">미설정</span></div>
+      <div class="inspector-scroll">
+        <details class="inspector-group" open>
+          <summary>월드 원점 대상</summary>
+          <div class="form-row target-profile-form">
+            <label>타깃 종류<select id="worldTarget"><option value="checkerboard">체커보드</option><option value="aruco">AprilTag / ArUco 보드</option><option value="active_marker">드론 LED 3개 · 원점과 몸체 축</option><option value="single_blob">LED 1개 · 원점 위치, 기존 축 유지</option></select></label>
+            <label>Profile ID<input id="worldArucoProfileId" type="text" value="profile_1" maxlength="40"></label>
+          </div>
+          <div id="worldCheckerboardFields" class="form-row">
+            <label>가로 내부 코너<input id="worldBoardCols" type="number" min="3" value="8"></label>
+            <label>세로 내부 코너<input id="worldBoardRows" type="number" min="3" value="3"></label>
+            <label>코너 간격<input id="worldBoardSpacing" type="number" min="0.001" step="0.1" value="23"></label>
+            <label>단위<select id="worldBoardUnit"><option value="mm">mm</option><option value="cm">cm</option><option value="m">m</option></select></label>
+          </div>
+          <div id="worldArucoFields" class="form-row hidden">
+            <label>가로 tags<input id="worldArucoCols" type="number" min="1" value="6"></label>
+            <label>세로 tags<input id="worldArucoRows" type="number" min="1" value="6"></label>
+            <label>Tag size<input id="worldArucoSize" type="number" min="0.001" step="0.001" value="3.52"></label>
+            <label>Spacing<input id="worldArucoSpacing" type="number" min="0" step="0.001" value="1.056"></label>
+            <label>단위<select id="worldArucoUnit"><option value="cm" selected>cm</option><option value="mm">mm</option><option value="m">m</option></select></label>
+            <label>Dictionary<select id="worldArucoDictionary"><option value="DICT_APRILTAG_36h11" selected>AprilTag 36h11</option><option value="DICT_6X6_250">ArUco 6X6 250</option><option value="DICT_6X6_50">ArUco 6X6 50</option><option value="DICT_6X6_100">ArUco 6X6 100</option><option value="DICT_6X6_1000">ArUco 6X6 1000</option><option value="DICT_5X5_250">ArUco 5X5 250</option><option value="DICT_4X4_250">ArUco 4X4 250</option><option value="DICT_7X7_250">ArUco 7X7 250</option></select></label>
+            <label>First ID<input id="worldArucoFirstId" type="number" min="0" value="0"></label>
+            <label>검은 테두리 bits<input id="worldArucoBorderBits" type="number" min="1" max="4" value="2"></label>
+            <label>ID 배열<select id="worldArucoIdLayout"><option value="bottom_left_row_major" selected>좌하단부터 위로</option><option value="top_left_row_major">좌상단부터 아래로</option></select></label>
+            <label>태그 회전(90°)<input id="worldArucoCornerShift" type="number" min="0" max="3" value="2"></label>
+          </div>
+          <p id="worldTargetHint" class="warning">현재 World target 확인 중</p>
+          <button id="applyWorldTarget">월드 원점 타깃 적용</button>
+        </details>
+        <div id="worldOriginHero" class="world-origin-hero collecting">
+          <strong id="worldOriginHeadline">원점 후보 세트 수집 대기</strong>
+          <span id="worldOriginDetail">4대에서 보드가 안정적으로 검출되면 그 순간의 CAM0~CAM3 이미지와 원점값을 후보로 저장합니다.</span>
+        </div>
+        <details class="inspector-group" open><summary>원점 후보 · 저장 상태</summary><div id="worldCandidateFacts" class="facts world-candidate-facts"></div></details>
+        <p class="warning">카메라 또는 지지대를 움직이면 외부 보정과 월드 원점을 다시 설정해야 합니다.</p>
+      </div>
+      <div class="actions inspector-actions">
+        <button id="newWorldCandidateSession">새 후보 3개 다시 수집</button>
+        <button id="reorigin">현재 원점 해제 후 다시 측정</button>
+      </div>
+    </section>
+
+    <section class="panel mode-panel workbench-inspector tracking-inspector hidden" data-panel="tracking">
+      <div class="dock-heading"><h2 id="spatialHeading">3D 트래킹</h2><div class="actions"><span id="viewportMode">Perspective · m</span><button id="togglePreviews" type="button" aria-pressed="true" title="카메라 프리뷰 패널 표시 / 숨기기">영상 접기</button><button id="focusWorkspace" type="button" aria-pressed="false" title="카메라와 정보 패널을 접어 공간 화면 확대">화면 집중</button></div></div>
+      <div class="tracking-workspace">
+        <div class="target-source-strip"><span>선택한 추적 타깃과 설정은 오른쪽 패널에서 관리합니다.</span><b id="spatialSourceLabel">LIVE MOCAP</b></div>
+        <p id="trackingTargetNote" class="workspace-help">Tracking target 확인 중</p>
+        <div class="trajectory-toolbar" aria-label="3D 궤적 시점 조작">
+          <button id="zoomOut" type="button" title="축소">−</button>
+          <span id="zoomReadout">100%</span>
+          <button id="zoomIn" type="button" title="확대">＋</button>
+          <button id="fitTrajectory" type="button">궤적 맞춤</button>
+          <button id="bodyFrameView" type="button" title="사전 보정한 고정 기체 X/Y축과 중력 수직 Z축으로 보기">기체 축</button>
+          <button id="topView" type="button">위에서</button>
+          <button id="resetView" type="button">전체 볼륨</button>
+          <button id="trackingCameraViews" type="button" aria-pressed="false" hidden>카메라 위치</button>
+        </div>
+        <div class="viewport-wrap"><canvas id="trajectoryCanvas" tabindex="0" aria-label="궤적. 드래그 회전, 휠 확대, 더블클릭 초기화"></canvas><div id="viewportMessage" class="viewport-message"><strong id="viewportHeadline">추적 대기</strong><span id="viewportHint">Tracking에서 추적을 시작하세요.</span><button id="beginTracking" class="primary" type="button">Tracking 시작</button></div></div>
+        <div class="viewport-caption"><span id="viewportLegend"><i class="legend-line"></i>궤적 이력 <i class="legend-dot"></i>현재 유효 위치</span><span>원점 Z=0 · 드래그 회전 · 휠 확대</span></div>
+        <p id="viewportRange" class="workspace-help">표시 범위 X/Y ±0.5 m · Z −0.5~+1.0 m · 실제 좌표 단위 m</p>
+      </div>
+    </section>
+
+    <aside id="trackingInspector" class="panel tracking-summary hidden" aria-label="추적 상태와 좌표">
+      <div class="dock-heading"><h2>현재 추적 타깃</h2><span id="trackingInspectorTarget">CHECKERBOARD</span></div>
+      <div class="inspector-scroll">
+        <div class="tracking-status-block"><strong id="trackingState" class="badge">추적 대기</strong><p id="trackingReason">현재 상태 확인 중</p></div>
+        <details class="inspector-group target-settings" open>
+          <summary>새 추적 타깃 설정</summary>
+          <div class="form-row target-profile-form">
+            <label>타깃 종류<select id="trackingTarget"><option value="checkerboard">체커보드</option><option value="aruco">AprilTag / ArUco 보드</option><option value="active_marker">Active Marker LED</option><option value="single_blob">밝은 점 1개 · 위치</option><option value="two_led">LED 2개 중점 · 위치</option></select></label>
+            <label id="trackingProfileLabel">Profile ID<input id="trackingArucoProfileId" type="text" value="profile_1" maxlength="40"></label>
+          </div>
+          <div id="trackingCheckerboardFields" class="form-row">
+            <label>가로 내부 코너<input id="trackingBoardCols" type="number" min="3" value="8"></label>
+            <label>세로 내부 코너<input id="trackingBoardRows" type="number" min="3" value="3"></label>
+            <label>코너 간격<input id="trackingBoardSpacing" type="number" min="0.001" step="0.1" value="23"></label>
+            <label>단위<select id="trackingBoardUnit"><option value="mm">mm</option><option value="cm">cm</option><option value="m">m</option></select></label>
+          </div>
+          <div id="trackingArucoFields" class="form-row hidden">
+            <label>가로 tags<input id="trackingArucoCols" type="number" min="1" value="6"></label>
+            <label>세로 tags<input id="trackingArucoRows" type="number" min="1" value="6"></label>
+            <label>Tag size<input id="trackingArucoSize" type="number" min="0.001" step="0.001" value="3.52"></label>
+            <label>Spacing<input id="trackingArucoSpacing" type="number" min="0" step="0.001" value="1.056"></label>
+            <label>단위<select id="trackingArucoUnit"><option value="cm" selected>cm</option><option value="mm">mm</option><option value="m">m</option></select></label>
+            <label>Dictionary<select id="trackingArucoDictionary"><option value="DICT_APRILTAG_36h11" selected>AprilTag 36h11</option><option value="DICT_6X6_250">ArUco 6X6 250</option><option value="DICT_6X6_50">ArUco 6X6 50</option><option value="DICT_6X6_100">ArUco 6X6 100</option><option value="DICT_6X6_1000">ArUco 6X6 1000</option></select></label>
+            <label>First ID<input id="trackingArucoFirstId" type="number" min="0" value="0"></label>
+            <label>검은 테두리 bits<input id="trackingArucoBorderBits" type="number" min="1" max="4" value="2"></label>
+            <label>ID 배열<select id="trackingArucoIdLayout"><option value="bottom_left_row_major" selected>좌하단부터 위로</option><option value="top_left_row_major">좌상단부터 아래로</option></select></label>
+            <label>태그 회전(90°)<input id="trackingArucoCornerShift" type="number" min="0" max="3" value="2"></label>
+          </div>
+          <div id="trackingActiveMarkerFields" class="form-row hidden">
+            <label>LED 방향 식별<select id="activeMarkerIdentity" aria-label="Active Marker 식별 방식"><option value="front_off">Front LED 끄기</option><option value="front_brightest">Front LED 가장 밝게</option><option value="front_dimmest">Front LED 가장 어둡게</option></select></label>
+            <p>Active Marker Rev.2의 고정 4점 기하를 사용하며, 이 값은 전면 LED를 구분하는 방식만 선택합니다.</p>
+          </div>
+          <p id="trackingTargetHint" class="warning">저장된 Tracking target을 불러오는 중</p>
+          <button id="applyTrackingTarget" type="button">추적 타깃 적용</button>
+        </details>
+        <h3>월드 좌표 <span class="muted">m</span></h3>
+        <div class="coordinate-strip">
+          <div class="coordinate"><span>X</span><strong id="xValue">—</strong><small>m</small></div>
+          <div class="coordinate"><span>Y</span><strong id="yValue">—</strong><small>m</small></div>
+          <div class="coordinate"><span>Z</span><strong id="zValue">—</strong><small>m</small></div>
+        </div>
+        <div id="trackingQuickFacts" class="facts quick-facts"></div>
+        <h3>카메라 기여</h3><div id="cameraContributions" class="contribution-list"></div>
+        <details class="inspector-group"><summary>처리 상세 · Pose pipeline</summary><p id="poseMeta">—</p><div id="trackingPerformanceFacts" class="facts compact-facts"></div><div id="trackingCameraFacts" class="facts compact-facts"></div><div id="modeRuntimeFacts" class="facts compact-facts"></div></details>
+      </div>
+      <div class="recording-controls"><div class="recording-heading"><h3>궤적 기록</h3><span id="recordingIndicator">OFF</span></div><p id="recordingState">기록 중지됨</p><div class="actions tracking-actions"><button id="recordStart" class="primary">CSV 기록 시작</button><button id="recordStop">기록 중지</button><button id="downloadCsv">최근 CSV</button><button id="clearTrajectory">궤적 지우기</button></div></div>
+    </aside>
+
+    <section id="manualPanel" class="panel drone-page hidden" data-drone-panel="manual" aria-label="Crazyflie radio and manual control preparation">
+      <div class="dock-heading"><div><p class="panel-kicker">CRAZYFLIE 2.1+</p><h2>드론 연결 · 수동 시험</h2></div><div class="actions"><button id="exitFlightStandby" class="hidden" type="button">대기 화면</button><span id="flightSourceBadge">OUTPUT LOCKED</span></div></div>
+      <div class="drone-page-body">
+        <section class="operator-block">
+          <div class="flight-state-row"><strong id="flightState">PREPARATION</strong><span id="radioState">CRAZYRADIO DISCONNECTED</span></div>
+          <p id="flightStateReason">Crazyradio로 드론을 검색한 뒤 연결하면 배터리와 LED 설정을 확인할 수 있습니다.</p>
+          <div class="flight-actions connection-actions"><button id="scanCrazyflie" class="primary" type="button">Crazyradio 드론 검색</button><button id="connectCrazyflie" type="button" disabled>연결</button><button id="disconnectCrazyflie" type="button" disabled>연결 해제</button></div>
+          <div id="bleDevices" class="device-list"><span>검색 전</span></div>
+          <label>IR LED 점등<select id="markerLightProfile"><option value="front_off">3개 · 드론 자세 추적</option><option value="front_only">1개 · Front</option><option value="back_only">1개 · Back</option><option value="left_only">1개 · Left</option><option value="right_only">1개 · Right</option></select></label>
+          <div class="flight-actions marker-actions"><button id="configureTrackingLeds" type="button" disabled>선택한 IR LED 켜기</button><button id="markerLedsOff" type="button" disabled>IR LED 끄기</button><button id="restoreMarkerLeds" type="button" disabled>Qualisys 기본 복원</button></div>
+          <p class="warning">1개 점등은 밝은 점 위치 추적으로 전환합니다. 비행 준비는 기존 3점 드론 추적을 사용합니다.</p>
+          <div class="flight-actions marker-actions"><button id="airframeLedsOff" type="button" disabled>드론 LED 진단 끄기</button><button id="airframeLedsNormal" type="button" disabled>드론 LED 정상 복원</button></div>
+          <div id="flightFacts" class="facts drone-facts"></div>
+        </section>
+        <section class="operator-block manual-console">
+          <div class="section-label"><span>MANUAL COMMAND</span><b>하드웨어 검증 전 잠금</b></div>
+          <div class="manual-pad" aria-label="잠긴 수동 비행 제어">
+            <button disabled>↖ Y+</button><button disabled>Z+</button><button disabled>↗ X+</button>
+            <button disabled>Y−</button><button disabled>HOVER</button><button disabled>Y+</button>
+            <button disabled>↙ X−</button><button disabled>Z−</button><button disabled>↘ Y−</button>
+          </div>
+          <p class="warning">현재 단계에서는 Radio 텔레메트리와 LED 파라미터 설정만 허용합니다. 실제 비행 출력은 프레임·추적·비상정지 검증이 끝날 때까지 잠겨 있습니다.</p>
+        </section>
+      </div>
+    </section>
+
+    <section id="autopilotPanel" class="panel drone-page hidden" data-drone-panel="autopilot" aria-label="Open-loop preset trajectory preparation">
+      <div class="dock-heading"><div><p class="panel-kicker">OPEN LOOP</p><h2>Open-Loop Flight</h2></div><span>SIMULATION ONLY</span></div>
+      <div class="drone-page-body">
+        <section class="operator-block trajectory-builder">
+          <p>기체에 보낼 공간 경로를 먼저 생성하고 속도·가속도·비행영역을 검증합니다. 실제 실행은 잠겨 있습니다.</p>
+          <div class="preset-strip" aria-label="5 trajectory presets">
+            <button type="button" data-preset="circle" class="active">원</button><button type="button" data-preset="figure_eight">8자</button><button type="button" data-preset="rectangle">사각 순회</button><button type="button" data-preset="helix">나선</button><button type="button" data-preset="line">왕복</button>
+          </div>
+          <div class="flight-form">
+            <label>Pattern<select id="trajectoryPreset"><option value="circle">Circle</option><option value="figure_eight">Figure eight</option><option value="rectangle">Rounded rectangle</option><option value="helix">Helix</option><option value="line">Line</option></select></label>
+            <label>Duration<input id="trajectoryDuration" type="number" min="2" max="60" step="0.5" value="12"><span>s</span></label>
+            <label>Radius<input id="trajectoryRadius" type="number" min="0.05" max="1.2" step="0.05" value="0.45"><span>m</span></label>
+            <label>Height<input id="trajectoryHeight" type="number" min="0.2" max="1.8" step="0.05" value="0.8"><span>m</span></label>
+          </div>
+          <div class="flight-actions"><button id="previewTrajectory" class="primary" type="button">경로 검증</button><button id="startFlightSimulation" type="button" disabled>시뮬레이션</button><button id="stopFlightSimulation" type="button" disabled>중지</button></div>
+          <div id="trajectoryValidation" class="validation-box neutral">아직 검증한 궤적이 없습니다.</div>
+        </section>
+        <section class="operator-block"><div class="section-label"><span>EXECUTION</span><b>잠금</b></div><p>이 페이지는 MoCap 보정 없이 사전 정의된 setpoint를 보내는 실험용입니다. 실제 기체 실행은 배터리·비상정지·공간 제한과 명령 응답 검증 후에만 활성화됩니다.</p></section>
+      </div>
+    </section>
+
+    <aside id="flightInspector" class="panel flight-inspector hidden" aria-label="Closed-loop motion capture flight preparation">
+      <div class="dock-heading"><h2>Closed-Loop Flight</h2><span>OUTPUT LOCKED</span></div>
+      <div class="inspector-scroll">
+        <p>Active Marker의 실제 위치와 목표 경로를 비교해 이탈 시 마지막 정상 경로점으로 복귀한 뒤 추종을 재개하는 최종 운용 화면입니다.</p>
+        <h3>추정 위치 / 경로 오차 <span class="muted">m</span></h3>
+        <div class="coordinate-strip flight-coordinates"><div class="coordinate"><span>X</span><strong id="flightX">—</strong></div><div class="coordinate"><span>Y</span><strong id="flightY">—</strong></div><div class="coordinate"><span>Z</span><strong id="flightZ">—</strong></div></div>
+        <div id="closedLoopFacts" class="facts quick-facts"></div>
+        <div class="recovery-policy"><b>경로 복귀 정책</b><span>추적 유효 → 최근 정상 경로점 탐색 → 속도 제한 복귀 → 궤적 시간 재동기화</span><small>짧은 tracking loss는 hover 준비, 지속 loss는 자동 Land 정책으로 구현 예정</small></div>
+        <details class="inspector-group" open><summary>Safety gates · actual outputs</summary><div id="flightSafetyFacts" class="safety-list"></div></details>
+        <details class="inspector-group" open><summary>Synchronized experiment record</summary><p id="flightRecordingState">기록 대기 · 영상 / 모캡 / 텔레메트리 / 명령 이벤트</p><div class="flight-actions"><button id="flightRecordStart" class="primary" type="button">동시 기록 시작</button><button id="flightRecordEvent" type="button" disabled>현재 단계 표시</button><button id="flightRecordStop" type="button" disabled>저장 후 중지</button></div></details>
+      </div>
+      <div class="actual-flight-controls">
+        <span>실제 비행 · 하드웨어 검증 필요</span>
+        <div class="flight-actions"><button id="actualTakeoff" disabled>Takeoff</button><button id="actualLand" disabled>Land</button><button id="actualAbort" disabled>Abort</button><button id="actualEmergency" class="danger" disabled>Emergency</button></div>
+      </div>
+    </aside>
+
+    <section id="worldDetailDock" class="panel workbench-detail-dock mode-extra hidden" data-mode="world">
+      <div class="log-dock-head"><div><span>저장된 원점 세트</span><strong>후보 카메라 스냅샷 4장</strong></div><div class="world-gallery-navigation"><button id="worldGalleryPrevious" type="button" aria-label="이전 원점 후보">←</button><span>좌우로 이동해 선택</span><button id="worldGalleryNext" type="button" aria-label="다음 원점 후보">→</button></div></div>
+      <div id="worldCandidateGallery" class="world-candidate-gallery" tabindex="0" aria-label="저장된 월드 원점 · 좌우 스크롤"><p>저장된 후보가 없습니다.</p></div>
+    </section>
+
+    <section id="notice" class="notice hidden"></section>
+  </main>
+  <footer id="statusBar"><span id="connectionStatus">제어 서버 연결 확인 중</span><span id="pipelineStatus">카메라 OFF</span><span id="streamStatus">—</span><span class="footer-version">B0267</span></footer>
+  <dialog id="powerDialog">
+    <form method="dialog">
+      <h2>Jetson을 종료할까요?</h2>
+      <p>녹화를 저장하고 모션캡처를 정리한 뒤 운영체제를 종료합니다. SSH와 웹 접속도 끊깁니다. 종료가 끝나기 전에 전원선을 뽑지 마세요.</p>
+      <div class="actions dialog-actions">
+        <button value="cancel">취소</button>
+        <button id="confirmPowerOff" class="danger" type="button">확인하고 안전 종료</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="stopSystemDialog">
+    <form method="dialog">
+      <h2>모션캡처 시스템을 끌까요?</h2>
+      <p>녹화 중인 파일을 안전하게 저장하고 카메라·영상 처리를 종료합니다. 진행 중인 계산은 정리가 끝날 때까지 기다립니다. 젯슨과 SSH, 제어 페이지는 계속 켜져 있습니다.</p>
+      <div class="actions dialog-actions">
+        <button value="cancel">취소</button>
+        <button id="confirmStopSystem" type="button">저장 후 시스템 끄기</button>
+      </div>
+    </form>
+  </dialog>
+<script src="/static/calibration_progress.js?v=20261119-continued-collection"></script>
+<script src="/static/camera_scene.js?v=20261124-mission-overview"></script>
+<script src="/static/app.js?v=20261124-mission-overview"></script>
+  <script src="/static/battery.js?v=20261030-1"></script>
+</body>
+</html>

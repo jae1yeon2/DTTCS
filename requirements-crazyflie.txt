@@ -1,0 +1,7 @@
+# Isolated radio/protocol environment. Do not install this into the Jetson
+# camera worker venv: cflib 0.1.33 requests newer NumPy/SciPy versions.
+cflib==0.1.33
+bleak>=0.22,<2
+PyYAML>=6.0.2,<7
+
+pyusb==1.3.1
