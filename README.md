@@ -4,10 +4,10 @@
 
 <p align="center">
   <img src="docs/images/flight-cage.png" width="49%" alt="Crazyflie in the flight cage during the OptiTrack experiment">
-  <img src="docs/images/camera-views.jpg" width="49%" alt="Four camera feeds in the DTTCS browser interface beside the flight cage">
+  <img src="docs/images/camera-views.jpg" width="49%" alt="Overhead Jetson and camera mounts above the DTTCS live camera views">
 </p>
 
-*The flight cage and Crazyflie (left) and the four live camera views in DTTCS (right).*
+*The flight cage and Crazyflie (left). The overhead Jetson, camera mounts, and live DTTCS interface (right).*
 
 DTTCS lets you design a 3D route, fly it with a Crazyflie, and see how closely the aircraft follows it. For example, you can use a tracked LED to mark the two ends of a circle’s diameter, choose three laps, and preview the flight from takeoff through return and landing. During the flight, the GUI overlays the planned route and the path measured by four cameras in the same 3D view.
 
