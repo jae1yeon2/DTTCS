@@ -59,6 +59,10 @@ Open `http://<jetson-ip>:8080` on your lab network. The browser has camera, airc
 
 Before flying, set the aircraft URI in [the radio configuration](config/crazyflie_transport.json) and grant USB access using the [Crazyradio rules](systemd/99-bitcraze.rules). Copy [the flight envelope template](examples/flight_envelope.template.json) to `config/flight_envelope.json` and enter the measured clearances, tracking range, and operating limits for your installation.
 
-## License and contact
+## Thesis and measurement requests
 
-DTTCS is available under the [MIT License](LICENSE). If you use it in your research, I’d love to hear what you used it for or exchange ideas about the results. You’re welcome to write to [heenseo2@naver.com](mailto:heenseo2@naver.com).
+Email [heenseo2@naver.com](mailto:heenseo2@naver.com?subject=DTTCS%20thesis%20and%20measurements) for a copy of the thesis or detailed measurements from the OptiTrack experiments. Let me know whether you’re interested in position and orientation accuracy, trajectory tracking, or single-marker tests, and I’ll send you the relevant material.
+
+## License
+
+DTTCS is available under the [MIT License](LICENSE). If you use it in your research, I’d love to hear how you used it and discuss your results.
