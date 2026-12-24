@@ -2,6 +2,13 @@
 
 **A browser GUI for low-cost indoor motion capture, trajectory generation, and closed-loop drone flight.**
 
+<p align="center">
+  <img src="docs/images/flight-cage.png" width="49%" alt="Crazyflie in the flight cage during the OptiTrack experiment">
+  <img src="docs/images/camera-views.jpg" width="49%" alt="Four camera feeds in the DTTCS browser interface beside the flight cage">
+</p>
+
+*The flight cage and Crazyflie (left) and the four live camera views in DTTCS (right).*
+
 DTTCS lets you design a 3D route, fly it with a Crazyflie, and see how closely the aircraft follows it. For example, you can use a tracked LED to mark the two ends of a circle’s diameter, choose three laps, and preview the flight from takeoff through return and landing. During the flight, the GUI overlays the planned route and the path measured by four cameras in the same 3D view.
 
 The Jetson generates a timed trajectory and uploads it over Crazyradio. During flight it triangulates the aircraft’s markers and sends position measurements back to the Crazyflie. The onboard estimator and flight controller use that feedback to follow the trajectory. The same camera setup can be used independently to record a single marker’s 3D path.
